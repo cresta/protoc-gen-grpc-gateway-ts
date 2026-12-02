@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/grpc-ecosystem/protoc-gen-grpc-gateway-ts/data"
@@ -49,7 +51,7 @@ func (r *Registry) getFieldType(f *descriptorpb.FieldDescriptorProto) string {
 	return typeName
 }
 
-func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, packageName string, f *descriptorpb.FieldDescriptorProto, commentInfo *CommentInfo) {
+func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, packageName string, f *descriptorpb.FieldDescriptorProto, commentInfo *CommentInfo, isRequest bool) {
 	fqTypeName := r.getFieldType(f)
 
 	isExternal := r.isExternalDependenciesOutsidePackage(fqTypeName, packageName)
@@ -62,6 +64,19 @@ func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, pack
 		Message:      msgData,
 		JSONName:     f.GetJsonName(),
 		Comment:      commentInfo.GetText(),
+	}
+	if isRequest && (!fieldData.IsOneOfField || f.GetProto3Optional()) {
+		behaviors := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
+		for _, behavior := range behaviors {
+			if behavior == annotations.FieldBehavior_REQUIRED {
+				fieldData.Required = true
+				break
+			}
+		}
+	}
+	// A synthetic oneof only tracks presence, so a required field cannot stay in the union.
+	if fieldData.Required && f.GetProto3Optional() {
+		fieldData.IsOneOfField = false
 	}
 
 	if f.Label != nil {

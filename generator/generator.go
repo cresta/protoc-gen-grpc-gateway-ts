@@ -58,6 +58,8 @@ func New(paramsMap map[string]string) (*TypeScriptGRPCGatewayGenerator, error) {
 // Generate take a code generator request and returns a response. it analyse request with registry and use the generated data to render ts files
 func (t *TypeScriptGRPCGatewayGenerator) Generate(req *plugin.CodeGeneratorRequest) (*plugin.CodeGeneratorResponse, error) {
 	resp := &plugin.CodeGeneratorResponse{}
+	supportedFeatures := uint64(plugin.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
+	resp.SupportedFeatures = &supportedFeatures
 
 	filesData, err := t.Registry.Analyse(req)
 	if err != nil {
