@@ -251,7 +251,20 @@ func requestOnlyTypes(files []*descriptorpb.FileDescriptorProto) map[string]bool
 	for output := range outputs {
 		delete(inputs, output)
 	}
+	// Reusing a request in another message also reuses the generated TypeScript type.
+	for _, file := range files {
+		excludeFieldTypes(inputs, file.GetMessageType())
+	}
 	return inputs
+}
+
+func excludeFieldTypes(inputs map[string]bool, messages []*descriptorpb.DescriptorProto) {
+	for _, message := range messages {
+		for _, field := range message.GetField() {
+			delete(inputs, field.GetTypeName())
+		}
+		excludeFieldTypes(inputs, message.GetNestedType())
+	}
 }
 
 // This simply just concats the parents name and the entity name.

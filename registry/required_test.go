@@ -20,6 +20,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		Type: "test.example/Resource",
 	})
 	stringType := descriptorpb.FieldDescriptorProto_TYPE_STRING
+	messageType := descriptorpb.FieldDescriptorProto_TYPE_MESSAGE
 	field := func(name string, options *descriptorpb.FieldOptions) *descriptorpb.FieldDescriptorProto {
 		return &descriptorpb.FieldDescriptorProto{Name: proto.String(name), Type: &stringType, Options: options}
 	}
@@ -42,8 +43,12 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		Package: proto.String("test"),
 		MessageType: []*descriptorpb.DescriptorProto{
 			request,
-			{Name: proto.String("Response"), Field: []*descriptorpb.FieldDescriptorProto{field("name", required)}},
+			{Name: proto.String("Response"), Field: []*descriptorpb.FieldDescriptorProto{
+				field("name", required),
+				{Name: proto.String("request"), Type: &messageType, TypeName: proto.String(".test.NestedInput")},
+			}},
 			{Name: proto.String("Resource"), Options: resource, Field: []*descriptorpb.FieldDescriptorProto{field("name", required)}},
+			{Name: proto.String("NestedInput"), Field: []*descriptorpb.FieldDescriptorProto{field("name", required)}},
 		},
 	}
 	service := &descriptorpb.FileDescriptorProto{
@@ -56,6 +61,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 				{Name: proto.String("Create"), InputType: proto.String(".test.Request"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("Echo"), InputType: proto.String(".test.Response"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("Replace"), InputType: proto.String(".test.Resource"), OutputType: proto.String(".test.Response")},
+				{Name: proto.String("UseNested"), InputType: proto.String(".test.NestedInput"), OutputType: proto.String(".test.Response")},
 			},
 		}},
 	}
@@ -69,7 +75,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		wantRequest bool
 	}{
 		{name: "all requests", wantRequest: true},
-		{name: "selected request", options: map[string]string{RequiredRequestTypes: ".test.Missing; .test.Request"}, wantRequest: true},
+		{name: "selected request", options: map[string]string{RequiredRequestTypes: ".test.NestedInput; .test.Request"}, wantRequest: true},
 		{name: "excluded request", options: map[string]string{RequiredRequestTypes: ".test.Missing"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
