@@ -57,6 +57,8 @@ type Registry struct {
 
 	// TSPackages stores the package name keyed by the TS file name
 	TSPackages map[string]string
+
+	requestTypes map[string]bool
 }
 
 // NewRegistry initialise the registry and return the instance
@@ -195,6 +197,7 @@ func (r *Registry) Analyse(req *plugin.CodeGeneratorRequest) (map[string]*data.F
 	}
 
 	files := req.GetProtoFile()
+	r.requestTypes = requestOnlyTypes(files)
 	log.Debugf("about to start anaylyse files, %d in total", len(files))
 	data := make(map[string]*data.File)
 	// analyse all files in the request first
@@ -214,6 +217,25 @@ func (r *Registry) Analyse(req *plugin.CodeGeneratorRequest) (map[string]*data.F
 	}
 
 	return data, nil
+}
+
+func requestOnlyTypes(files []*descriptorpb.FileDescriptorProto) map[string]bool {
+	inputs := make(map[string]bool)
+	outputs := make(map[string]bool)
+	for _, file := range files {
+		for _, service := range file.GetService() {
+			for _, method := range service.GetMethod() {
+				if !method.GetClientStreaming() {
+					inputs[method.GetInputType()] = true
+				}
+				outputs[method.GetOutputType()] = true
+			}
+		}
+	}
+	for output := range outputs {
+		delete(inputs, output)
+	}
+	return inputs
 }
 
 // This simply just concats the parents name and the entity name.

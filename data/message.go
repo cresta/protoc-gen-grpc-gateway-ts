@@ -77,6 +77,8 @@ type Field struct {
 	OneOfIndex int32
 	// IsRepeated indicates whether the field is a repeated field
 	IsRepeated bool
+	// Required reports whether the RPC request must supply the field.
+	Required bool
 	// JSONName is the name of JSON.
 	JSONName string
 	// Comment is the comment of the field

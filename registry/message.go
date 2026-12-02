@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/grpc-ecosystem/protoc-gen-grpc-gateway-ts/data"
@@ -84,8 +86,9 @@ func (r *Registry) analyseMessage(fileData *data.File, packageName, fileName str
 	}
 
 	// analyse fields in the messages
+	isRequest := r.requestTypes[fqName] && !proto.HasExtension(message.GetOptions(), annotations.E_Resource)
 	for idx, f := range message.Field {
-		r.analyseField(fileData, data, packageName, f, commentInfo.GetSubComment(messageDescriptorFieldFieldNumber, idx))
+		r.analyseField(fileData, data, packageName, f, commentInfo.GetSubComment(messageDescriptorFieldFieldNumber, idx), isRequest)
 	}
 
 	fileData.Messages = append(fileData.Messages, data)
