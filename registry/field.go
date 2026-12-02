@@ -74,9 +74,8 @@ func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, pack
 			}
 		}
 	}
-	// Proto3 optional fields have a synthetic oneof that only tracks presence.
-	// Render them as ordinary optional properties rather than exclusive oneofs.
-	if f.GetProto3Optional() {
+	// A synthetic oneof only tracks presence, so a required field cannot stay in the union.
+	if fieldData.Required && f.GetProto3Optional() {
 		fieldData.IsOneOfField = false
 	}
 

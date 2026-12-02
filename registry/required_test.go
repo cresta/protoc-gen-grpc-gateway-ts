@@ -59,26 +59,40 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 			},
 		}},
 	}
-	registry, err := NewRegistry(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := registry.Analyse(&pluginpb.CodeGeneratorRequest{
+	input := &pluginpb.CodeGeneratorRequest{
 		FileToGenerate: []string{file.GetName(), service.GetName()},
 		ProtoFile:      []*descriptorpb.FileDescriptorProto{file, service},
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
-	for _, message := range files[file.GetName()].Messages {
-		for _, field := range message.Fields {
-			wantRequired := message.Name == "Request" && (field.Name == "name" || field.Name == "present")
-			if field.Required != wantRequired {
-				t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
+	for _, tc := range []struct {
+		name        string
+		options     map[string]string
+		wantRequest bool
+	}{
+		{name: "all requests", wantRequest: true},
+		{name: "selected request", options: map[string]string{RequiredRequestTypes: ".test.Missing; .test.Request"}, wantRequest: true},
+		{name: "excluded request", options: map[string]string{RequiredRequestTypes: ".test.Missing"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := NewRegistry(tc.options)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if field.IsOneOfField != (field.Name == "choice") {
-				t.Errorf("%s.%s incorrectly classified as oneof = %t", message.Name, field.Name, field.IsOneOfField)
+			files, err := r.Analyse(input)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
+			for _, message := range files[file.GetName()].Messages {
+				for _, field := range message.Fields {
+					wantRequired := tc.wantRequest && message.Name == "Request" && (field.Name == "name" || field.Name == "present")
+					if field.Required != wantRequired {
+						t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
+					}
+					wantOneOf := field.Name == "choice" || field.Name == "optional" || field.Name == "present" && !tc.wantRequest
+					if field.IsOneOfField != wantOneOf {
+						t.Errorf("%s.%s IsOneOfField = %t, want %t", message.Name, field.Name, field.IsOneOfField, wantOneOf)
+					}
+				}
+			}
+		})
 	}
 }

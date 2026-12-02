@@ -26,6 +26,8 @@ const (
 	FetchModuleFileName = "fetch_module_filename"
 	// UseProtoNames will make the generator to generate field name the same as defined in the proto
 	UseProtoNames = "use_proto_names"
+	// RequiredRequestTypes limits requiredness to a semicolon-separated list of fully qualified RPC input types.
+	RequiredRequestTypes = "required_request_types"
 )
 
 // Registry analyse generation request, spits out the data the the rendering process
@@ -58,7 +60,8 @@ type Registry struct {
 	// TSPackages stores the package name keyed by the TS file name
 	TSPackages map[string]string
 
-	requestTypes map[string]bool
+	requestTypes         map[string]bool
+	requiredRequestTypes map[string]bool
 }
 
 // NewRegistry initialise the registry and return the instance
@@ -93,6 +96,12 @@ func NewRegistry(paramsMap map[string]string) (*Registry, error) {
 		FetchModuleFilename:  fetchModuleFilename,
 		UseProtoNames:        useProtoNames,
 		TSPackages:           make(map[string]string),
+	}
+	if names, configured := paramsMap[RequiredRequestTypes]; configured {
+		r.requiredRequestTypes = make(map[string]bool)
+		for _, name := range strings.Split(names, ";") {
+			r.requiredRequestTypes[strings.TrimSpace(name)] = true
+		}
 	}
 
 	return r, nil
@@ -198,6 +207,13 @@ func (r *Registry) Analyse(req *plugin.CodeGeneratorRequest) (map[string]*data.F
 
 	files := req.GetProtoFile()
 	r.requestTypes = requestOnlyTypes(files)
+	if r.requiredRequestTypes != nil {
+		for name := range r.requestTypes {
+			if !r.requiredRequestTypes[name] {
+				delete(r.requestTypes, name)
+			}
+		}
+	}
 	log.Debugf("about to start anaylyse files, %d in total", len(files))
 	data := make(map[string]*data.File)
 	// analyse all files in the request first
