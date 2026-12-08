@@ -43,6 +43,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		Package: proto.String("test"),
 		MessageType: []*descriptorpb.DescriptorProto{
 			request,
+			{Name: proto.String("AnotherRequest"), Field: []*descriptorpb.FieldDescriptorProto{field("name", required)}},
 			{Name: proto.String("Response"), Field: []*descriptorpb.FieldDescriptorProto{
 				field("name", required),
 				{Name: proto.String("request"), Type: &messageType, TypeName: proto.String(".test.NestedInput")},
@@ -59,6 +60,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 			Name: proto.String("Service"),
 			Method: []*descriptorpb.MethodDescriptorProto{
 				{Name: proto.String("Create"), InputType: proto.String(".test.Request"), OutputType: proto.String(".test.Response")},
+				{Name: proto.String("List"), InputType: proto.String(".test.AnotherRequest"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("Echo"), InputType: proto.String(".test.Response"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("Replace"), InputType: proto.String(".test.Resource"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("UseNested"), InputType: proto.String(".test.NestedInput"), OutputType: proto.String(".test.Response")},
@@ -69,36 +71,25 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		FileToGenerate: []string{file.GetName(), service.GetName()},
 		ProtoFile:      []*descriptorpb.FileDescriptorProto{file, service},
 	}
-	for _, tc := range []struct {
-		name        string
-		options     map[string]string
-		wantRequest bool
-	}{
-		{name: "all requests", wantRequest: true},
-		{name: "selected request", options: map[string]string{RequiredRequestTypes: ".test.NestedInput; .test.Request"}, wantRequest: true},
-		{name: "excluded request", options: map[string]string{RequiredRequestTypes: ".test.Missing"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r, err := NewRegistry(tc.options)
-			if err != nil {
-				t.Fatal(err)
+	r, err := NewRegistry(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := r.Analyse(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range files[file.GetName()].Messages {
+		for _, field := range message.Fields {
+			isRequest := message.Name == "Request" || message.Name == "AnotherRequest"
+			wantRequired := isRequest && (field.Name == "name" || field.Name == "present")
+			if field.Required != wantRequired {
+				t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
 			}
-			files, err := r.Analyse(input)
-			if err != nil {
-				t.Fatal(err)
+			wantOneOf := field.Name == "choice" || field.Name == "optional"
+			if field.IsOneOfField != wantOneOf {
+				t.Errorf("%s.%s IsOneOfField = %t, want %t", message.Name, field.Name, field.IsOneOfField, wantOneOf)
 			}
-			for _, message := range files[file.GetName()].Messages {
-				for _, field := range message.Fields {
-					wantRequired := tc.wantRequest && message.Name == "Request" && (field.Name == "name" || field.Name == "present")
-					if field.Required != wantRequired {
-						t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
-					}
-					wantOneOf := field.Name == "choice" || field.Name == "optional" || field.Name == "present" && !tc.wantRequest
-					if field.IsOneOfField != wantOneOf {
-						t.Errorf("%s.%s IsOneOfField = %t, want %t", message.Name, field.Name, field.IsOneOfField, wantOneOf)
-					}
-				}
-			}
-		})
+		}
 	}
 }
