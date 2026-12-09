@@ -1,10 +1,13 @@
 package registry
 
 import (
-	descriptorpb "github.com/golang/protobuf/protoc-gen-go/descriptor"
+	"regexp"
+	"strings"
+
 	log "github.com/sirupsen/logrus" // nolint: depguard
 	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/grpc-ecosystem/protoc-gen-grpc-gateway-ts/data"
 )
@@ -23,10 +26,6 @@ type httpBinding struct {
 func getHTTPAnnotation(m *descriptorpb.MethodDescriptorProto) *annotations.HttpRule {
 	option := proto.GetExtension(m.GetOptions(), annotations.E_Http)
 	return option.(*annotations.HttpRule)
-}
-
-func hasHTTPAnnotation(m *descriptorpb.MethodDescriptorProto) bool {
-	return getHTTPAnnotation(m) != nil
 }
 
 // extractBindingFromRule extracts HTTP method, path, and body from an HttpRule.
@@ -93,6 +92,55 @@ func collectHTTPBindings(rule *annotations.HttpRule) []*httpBinding {
 	return bindings
 }
 
+// Nested path fields belong to their binding, not to every use of the nested message.
+var topLevelPathVariable = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)(=[^}]+)?\}`)
+
+func requestPathFields(url string) []string {
+	path := strings.SplitN(url, "?", 2)[0]
+	var fields []string
+	for _, match := range topLevelPathVariable.FindAllStringSubmatch(path, -1) {
+		fields = append(fields, match[1])
+	}
+	return fields
+}
+
+func commonRequestPathFields(files []*descriptorpb.FileDescriptorProto, requestTypes map[string]bool) map[string]map[string]bool {
+	required := make(map[string]map[string]bool)
+	for _, file := range files {
+		for _, service := range file.GetService() {
+			for _, method := range service.GetMethod() {
+				input := method.GetInputType()
+				common, seen := required[input]
+				if method.GetClientStreaming() || !requestTypes[input] || seen && len(common) == 0 {
+					continue
+				}
+				bindings := collectHTTPBindings(getHTTPAnnotation(method))
+				if len(bindings) == 0 {
+					// The generated fallback URL has no path variables.
+					required[input] = map[string]bool{}
+					continue
+				}
+				for _, binding := range bindings {
+					fields := make(map[string]bool)
+					for _, field := range requestPathFields(binding.URL) {
+						fields[field] = true
+					}
+					if common, ok := required[input]; ok {
+						for field := range common {
+							if !fields[field] {
+								delete(common, field)
+							}
+						}
+					} else {
+						required[input] = fields
+					}
+				}
+			}
+		}
+	}
+	return required
+}
+
 func (r *Registry) analyseService(fileData *data.File, packageName string, fileName string, service *descriptorpb.ServiceDescriptorProto, commentInfo *CommentInfo) {
 	packageIdentifier := service.GetName()
 	fqName := "." + packageName + "." + packageIdentifier
@@ -133,11 +181,7 @@ func (r *Registry) analyseService(fileData *data.File, packageName string, fileN
 
 		methodComment := commentInfo.GetSubComment(serviceDescriptorMethodFieldNumber, i).GetText()
 
-		// Collect all HTTP bindings (primary + additional)
-		var bindings []*httpBinding
-		if hasHTTPAnnotation(method) {
-			bindings = collectHTTPBindings(getHTTPAnnotation(method))
-		}
+		bindings := collectHTTPBindings(getHTTPAnnotation(method))
 
 		// If no HTTP annotation or no valid bindings, create a default binding
 		if len(bindings) == 0 {
@@ -168,6 +212,9 @@ func (r *Registry) analyseService(fileData *data.File, packageName string, fileN
 				HTTPRequestBody: binding.Body,
 				Comment:         methodComment,
 				BindingIndex:    binding.Index,
+			}
+			if r.enforceRequiredFields {
+				methodData.PathFields = requestPathFields(binding.URL)
 			}
 
 			fileData.TrackPackageNonScalarType(methodData.Input)

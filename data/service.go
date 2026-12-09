@@ -72,6 +72,8 @@ type Method struct {
 	Comment string
 	// BindingIndex indicates the index of the HTTP binding (0 for primary, 1+ for additional_bindings)
 	BindingIndex int
+	// PathFields lists fields required by this binding when strict generation is enabled.
+	PathFields []string
 }
 
 // MethodArgument stores the type information about method argument
