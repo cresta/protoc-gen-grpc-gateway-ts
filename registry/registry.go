@@ -186,6 +186,8 @@ type TypeInformation struct {
 	KeyType *data.MapEntryType
 	// Value type is the type information for the map value
 	ValueType *data.MapEntryType
+	// Fields stores message fields by proto name for strict request signatures.
+	Fields map[string]*data.Field
 }
 
 // IsFileToGenerate contains the file to be generated in the request

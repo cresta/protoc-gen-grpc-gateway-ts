@@ -28,6 +28,9 @@ func GetTemplate(r *registry.Registry, tmplPath string) *template.Template {
 		"tsType": func(fieldType data.Type) string {
 			return tsType(r, fieldType)
 		},
+		"requestType": func(method data.Method) string {
+			return requestType(r, method)
+		},
 		"renderURL":     renderURL(r),
 		"buildInitReq":  buildInitReq,
 		"fieldName":     fieldName(r),
@@ -38,6 +41,24 @@ func GetTemplate(r *registry.Registry, tmplPath string) *template.Template {
 	})
 
 	return template.Must(t.ParseFiles(tmplPath))
+}
+
+func requestType(r *registry.Registry, method data.Method) string {
+	typeName := tsType(r, method.Input)
+	info := r.Types[method.Input.Type]
+	if len(method.PathFields) == 0 || info == nil {
+		return typeName
+	}
+	var keys []string
+	for _, name := range method.PathFields {
+		if field := info.Fields[name]; field != nil && !field.Required {
+			keys = append(keys, fmt.Sprintf("%q", field.JSONName))
+		}
+	}
+	if len(keys) == 0 {
+		return typeName
+	}
+	return fmt.Sprintf("%s & Required<Pick<%s, %s>>", typeName, typeName, strings.Join(keys, " | "))
 }
 
 func jsonFieldName(r *registry.Registry) func(name data.Field) string {

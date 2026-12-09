@@ -99,6 +99,15 @@ func collectHTTPBindings(rule *annotations.HttpRule) []*httpBinding {
 // Nested path fields belong to their binding, not to every use of the nested message.
 var topLevelPathVariable = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)(=[^}]+)?\}`)
 
+func requestPathFields(url string) []string {
+	path := strings.SplitN(url, "?", 2)[0]
+	var fields []string
+	for _, match := range topLevelPathVariable.FindAllStringSubmatch(path, -1) {
+		fields = append(fields, match[1])
+	}
+	return fields
+}
+
 func commonRequestPathFields(files []*descriptorpb.FileDescriptorProto, requestTypes map[string]bool) map[string]map[string]bool {
 	required := make(map[string]map[string]bool)
 	for _, file := range files {
@@ -116,9 +125,8 @@ func commonRequestPathFields(files []*descriptorpb.FileDescriptorProto, requestT
 				}
 				for _, binding := range bindings {
 					fields := make(map[string]bool)
-					path := strings.SplitN(binding.URL, "?", 2)[0]
-					for _, match := range topLevelPathVariable.FindAllStringSubmatch(path, -1) {
-						fields[match[1]] = true
+					for _, field := range requestPathFields(binding.URL) {
+						fields[field] = true
 					}
 					if common, ok := required[input]; ok {
 						for field := range common {
@@ -211,6 +219,9 @@ func (r *Registry) analyseService(fileData *data.File, packageName string, fileN
 				HTTPRequestBody: binding.Body,
 				Comment:         methodComment,
 				BindingIndex:    binding.Index,
+			}
+			if r.enforceRequiredFields {
+				methodData.PathFields = requestPathFields(binding.URL)
 			}
 
 			fileData.TrackPackageNonScalarType(methodData.Input)

@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"reflect"
 	"testing"
 
 	"google.golang.org/genproto/googleapis/api/annotations"
@@ -102,6 +103,21 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 			files, err := r.Analyse(input)
 			if err != nil {
 				t.Fatal(err)
+			}
+			for _, method := range files[service.GetName()].Services[0].Methods {
+				if method.Name != "Create" {
+					continue
+				}
+				var want []string
+				if strict {
+					want = []string{"path_name", "primary_only"}
+					if method.BindingIndex == 1 {
+						want[1] = "alternate_only"
+					}
+				}
+				if !reflect.DeepEqual(method.PathFields, want) {
+					t.Errorf("Create binding %d path fields = %v, want %v", method.BindingIndex, method.PathFields, want)
+				}
 			}
 			for _, message := range files[file.GetName()].Messages {
 				for _, field := range message.Fields {

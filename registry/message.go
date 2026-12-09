@@ -63,10 +63,10 @@ func (r *Registry) analyseMessage(fileData *data.File, packageName, fileName str
 		}
 	}
 
-	data := data.NewMessage()
-	data.Name = packageIdentifier
-	data.FQType = fqName
-	data.Comment = commentInfo.GetText()
+	messageData := data.NewMessage()
+	messageData.Name = packageIdentifier
+	messageData.FQType = fqName
+	messageData.Comment = commentInfo.GetText()
 
 	newParents := append(parents, message.GetName())
 
@@ -82,14 +82,20 @@ func (r *Registry) analyseMessage(fileData *data.File, packageName, fileName str
 
 	// store a map of one of names
 	for idx, oneOf := range message.GetOneofDecl() {
-		data.OneOfFieldsNames[int32(idx)] = oneOf.GetName()
+		messageData.OneOfFieldsNames[int32(idx)] = oneOf.GetName()
 	}
 
 	// analyse fields in the messages
 	isRequest := r.requestTypes[fqName] && !proto.HasExtension(message.GetOptions(), annotations.E_Resource)
 	for idx, f := range message.Field {
-		r.analyseField(fileData, data, packageName, f, commentInfo.GetSubComment(messageDescriptorFieldFieldNumber, idx), isRequest)
+		r.analyseField(fileData, messageData, packageName, f, commentInfo.GetSubComment(messageDescriptorFieldFieldNumber, idx), isRequest)
+	}
+	if r.enforceRequiredFields {
+		typeInfo.Fields = make(map[string]*data.Field, len(messageData.Fields))
+		for _, field := range messageData.Fields {
+			typeInfo.Fields[field.Name] = field
+		}
 	}
 
-	fileData.Messages = append(fileData.Messages, data)
+	fileData.Messages = append(fileData.Messages, messageData)
 }
