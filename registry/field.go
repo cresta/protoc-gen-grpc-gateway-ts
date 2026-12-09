@@ -66,6 +66,7 @@ func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, pack
 		Comment:      commentInfo.GetText(),
 	}
 	if isRequest && (!fieldData.IsOneOfField || f.GetProto3Optional()) {
+		fieldData.Required = r.requiredPathFields[msgData.FQType][f.GetName()]
 		behaviors := proto.GetExtension(f.GetOptions(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
 		for _, behavior := range behaviors {
 			if behavior == annotations.FieldBehavior_REQUIRED {

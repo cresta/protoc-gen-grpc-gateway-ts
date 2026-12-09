@@ -1,6 +1,9 @@
 package registry
 
 import (
+	"regexp"
+	"strings"
+
 	descriptorpb "github.com/golang/protobuf/protoc-gen-go/descriptor"
 	log "github.com/sirupsen/logrus" // nolint: depguard
 	"google.golang.org/genproto/googleapis/api/annotations"
@@ -91,6 +94,46 @@ func collectHTTPBindings(rule *annotations.HttpRule) []*httpBinding {
 	}
 
 	return bindings
+}
+
+// Nested path fields belong to their binding, not to every use of the nested message.
+var topLevelPathVariable = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)(=[^}]+)?\}`)
+
+func commonRequestPathFields(files []*descriptorpb.FileDescriptorProto, requestTypes map[string]bool) map[string]map[string]bool {
+	required := make(map[string]map[string]bool)
+	for _, file := range files {
+		for _, service := range file.GetService() {
+			for _, method := range service.GetMethod() {
+				input := method.GetInputType()
+				if method.GetClientStreaming() || !requestTypes[input] {
+					continue
+				}
+				bindings := collectHTTPBindings(getHTTPAnnotation(method))
+				if len(bindings) == 0 {
+					// The generated fallback URL has no path variables.
+					required[input] = map[string]bool{}
+					continue
+				}
+				for _, binding := range bindings {
+					fields := make(map[string]bool)
+					path := strings.SplitN(binding.URL, "?", 2)[0]
+					for _, match := range topLevelPathVariable.FindAllStringSubmatch(path, -1) {
+						fields[match[1]] = true
+					}
+					if common, ok := required[input]; ok {
+						for field := range common {
+							if !fields[field] {
+								delete(common, field)
+							}
+						}
+					} else {
+						required[input] = fields
+					}
+				}
+			}
+		}
+	}
+	return required
 }
 
 func (r *Registry) analyseService(fileData *data.File, packageName string, fileName string, service *descriptorpb.ServiceDescriptorProto, commentInfo *CommentInfo) {

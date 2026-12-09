@@ -62,6 +62,7 @@ type Registry struct {
 
 	enforceRequiredFields bool
 	requestTypes          map[string]bool
+	requiredPathFields    map[string]map[string]bool
 }
 
 // NewRegistry initialise the registry and return the instance
@@ -203,6 +204,7 @@ func (r *Registry) Analyse(req *plugin.CodeGeneratorRequest) (map[string]*data.F
 	files := req.GetProtoFile()
 	if r.enforceRequiredFields {
 		r.requestTypes = requestOnlyTypes(files)
+		r.requiredPathFields = commonRequestPathFields(files, r.requestTypes)
 	}
 	log.Debugf("about to start anaylyse files, %d in total", len(files))
 	data := make(map[string]*data.File)

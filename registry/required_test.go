@@ -24,6 +24,15 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 	field := func(name string, options *descriptorpb.FieldOptions) *descriptorpb.FieldDescriptorProto {
 		return &descriptorpb.FieldDescriptorProto{Name: proto.String(name), Type: &stringType, Options: options}
 	}
+	get := func(path string, additional ...string) *descriptorpb.MethodOptions {
+		rule := &annotations.HttpRule{Pattern: &annotations.HttpRule_Get{Get: path}}
+		for _, binding := range additional {
+			rule.AdditionalBindings = append(rule.AdditionalBindings, &annotations.HttpRule{Pattern: &annotations.HttpRule_Get{Get: binding}})
+		}
+		options := &descriptorpb.MethodOptions{}
+		proto.SetExtension(options, annotations.E_Http, rule)
+		return options
+	}
 	request := &descriptorpb.DescriptorProto{
 		Name: proto.String("Request"),
 		OneofDecl: []*descriptorpb.OneofDescriptorProto{
@@ -33,6 +42,10 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		},
 		Field: []*descriptorpb.FieldDescriptorProto{
 			field("name", required),
+			field("path_name", nil),
+			field("primary_only", nil),
+			field("alternate_only", nil),
+			field("query_only", nil),
 			{Name: proto.String("optional"), Type: &stringType, OneofIndex: proto.Int32(1), Proto3Optional: proto.Bool(true)},
 			{Name: proto.String("choice"), Type: &stringType, OneofIndex: proto.Int32(0), Options: required},
 			{Name: proto.String("present"), Type: &stringType, OneofIndex: proto.Int32(2), Proto3Optional: proto.Bool(true), Options: required},
@@ -44,6 +57,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		MessageType: []*descriptorpb.DescriptorProto{
 			request,
 			{Name: proto.String("AnotherRequest"), Field: []*descriptorpb.FieldDescriptorProto{field("name", required)}},
+			{Name: proto.String("ReusedRequest"), Field: []*descriptorpb.FieldDescriptorProto{field("name", nil)}},
 			{Name: proto.String("Response"), Field: []*descriptorpb.FieldDescriptorProto{
 				field("name", required),
 				{Name: proto.String("request"), Type: &messageType, TypeName: proto.String(".test.NestedInput")},
@@ -59,11 +73,13 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		Service: []*descriptorpb.ServiceDescriptorProto{{
 			Name: proto.String("Service"),
 			Method: []*descriptorpb.MethodDescriptorProto{
-				{Name: proto.String("Create"), InputType: proto.String(".test.Request"), OutputType: proto.String(".test.Response")},
+				{Name: proto.String("Create"), InputType: proto.String(".test.Request"), OutputType: proto.String(".test.Response"), Options: get("/v1/{path_name=accounts/*}/{primary_only}?query={query_only}", "/v2/{path_name=accounts/*}/{alternate_only}?query={query_only}")},
 				{Name: proto.String("List"), InputType: proto.String(".test.AnotherRequest"), OutputType: proto.String(".test.Response")},
+				{Name: proto.String("Get"), InputType: proto.String(".test.ReusedRequest"), OutputType: proto.String(".test.Response"), Options: get("/v1/{name}")},
+				{Name: proto.String("Search"), InputType: proto.String(".test.ReusedRequest"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("Echo"), InputType: proto.String(".test.Response"), OutputType: proto.String(".test.Response")},
 				{Name: proto.String("Replace"), InputType: proto.String(".test.Resource"), OutputType: proto.String(".test.Response")},
-				{Name: proto.String("UseNested"), InputType: proto.String(".test.NestedInput"), OutputType: proto.String(".test.Response")},
+				{Name: proto.String("UseNested"), InputType: proto.String(".test.NestedInput"), OutputType: proto.String(".test.Response"), Options: get("/v1/{name}")},
 			},
 		}},
 	}
@@ -90,7 +106,7 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 			for _, message := range files[file.GetName()].Messages {
 				for _, field := range message.Fields {
 					isRequest := message.Name == "Request" || message.Name == "AnotherRequest"
-					wantRequired := strict && isRequest && (field.Name == "name" || field.Name == "present")
+					wantRequired := strict && isRequest && (field.Name == "name" || field.Name == "present" || field.Name == "path_name")
 					if field.Required != wantRequired {
 						t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
 					}
