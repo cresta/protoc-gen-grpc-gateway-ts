@@ -79,6 +79,8 @@ type Field struct {
 	IsRepeated bool
 	// Required reports whether the RPC request must supply the field.
 	Required bool
+	// ResourceNameType is the TypeScript template-literal type for a resource name.
+	ResourceNameType string
 	// JSONName is the name of JSON.
 	JSONName string
 	// Comment is the comment of the field

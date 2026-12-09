@@ -51,7 +51,7 @@ func (r *Registry) getFieldType(f *descriptorpb.FieldDescriptorProto) string {
 	return typeName
 }
 
-func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, packageName string, f *descriptorpb.FieldDescriptorProto, commentInfo *CommentInfo, isRequest bool) {
+func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, packageName string, f *descriptorpb.FieldDescriptorProto, commentInfo *CommentInfo, isRequest bool, resource *annotations.ResourceDescriptor) {
 	fqTypeName := r.getFieldType(f)
 
 	isExternal := r.isExternalDependenciesOutsidePackage(fqTypeName, packageName)
@@ -64,6 +64,9 @@ func (r *Registry) analyseField(fileData *data.File, msgData *data.Message, pack
 		Message:      msgData,
 		JSONName:     f.GetJsonName(),
 		Comment:      commentInfo.GetText(),
+	}
+	if r.typeResourceNames && fqTypeName == "string" {
+		fieldData.ResourceNameType = r.resourceNameType(f, resource)
 	}
 	if isRequest && (!fieldData.IsOneOfField || f.GetProto3Optional()) {
 		fieldData.Required = r.requiredPathFields[msgData.FQType][f.GetName()]

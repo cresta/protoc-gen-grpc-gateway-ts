@@ -28,6 +28,8 @@ const (
 	UseProtoNames = "use_proto_names"
 	// EnforceRequiredFields enables required properties on eligible RPC inputs.
 	EnforceRequiredFields = "enforce_required_fields"
+	// TypeResourceNames enables template-literal types for resource name fields.
+	TypeResourceNames = "type_resource_names"
 )
 
 // Registry analyse generation request, spits out the data the the rendering process
@@ -61,8 +63,10 @@ type Registry struct {
 	TSPackages map[string]string
 
 	enforceRequiredFields bool
+	typeResourceNames     bool
 	requestTypes          map[string]bool
 	requiredPathFields    map[string]map[string]bool
+	resourceNamePatterns  map[string][]string
 }
 
 // NewRegistry initialise the registry and return the instance
@@ -98,6 +102,7 @@ func NewRegistry(paramsMap map[string]string) (*Registry, error) {
 		UseProtoNames:         useProtoNames,
 		TSPackages:            make(map[string]string),
 		enforceRequiredFields: paramsMap[EnforceRequiredFields] == "true",
+		typeResourceNames:     paramsMap[TypeResourceNames] == "true",
 	}
 
 	return r, nil
@@ -207,6 +212,9 @@ func (r *Registry) Analyse(req *plugin.CodeGeneratorRequest) (map[string]*data.F
 	if r.enforceRequiredFields {
 		r.requestTypes = requestOnlyTypes(files)
 		r.requiredPathFields = commonRequestPathFields(files, r.requestTypes)
+	}
+	if r.typeResourceNames {
+		r.resourceNamePatterns = r.collectResourceNamePatterns(files)
 	}
 	log.Debugf("about to start anaylyse files, %d in total", len(files))
 	data := make(map[string]*data.File)

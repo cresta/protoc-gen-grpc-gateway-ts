@@ -86,9 +86,10 @@ func (r *Registry) analyseMessage(fileData *data.File, packageName, fileName str
 	}
 
 	// analyse fields in the messages
-	isRequest := r.requestTypes[fqName] && !proto.HasExtension(message.GetOptions(), annotations.E_Resource)
+	resource := proto.GetExtension(message.GetOptions(), annotations.E_Resource).(*annotations.ResourceDescriptor)
+	isRequest := r.requestTypes[fqName] && resource == nil
 	for idx, f := range message.Field {
-		r.analyseField(fileData, messageData, packageName, f, commentInfo.GetSubComment(messageDescriptorFieldFieldNumber, idx), isRequest)
+		r.analyseField(fileData, messageData, packageName, f, commentInfo.GetSubComment(messageDescriptorFieldFieldNumber, idx), isRequest, resource)
 	}
 	if r.enforceRequiredFields {
 		typeInfo.Fields = make(map[string]*data.Field, len(messageData.Fields))

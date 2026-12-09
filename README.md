@@ -38,6 +38,9 @@ To keep the same convention with `grpc-gateway` v2 & `protojson`. The field name
 ### `enforce_required_fields`
 Set to `true` to expose required fields to templates. A top-level field becomes required on an RPC-only input when it has `google.api.field_behavior = REQUIRED` or appears in every generated HTTP path using that type. Templates can use `requestType` to require additional top-level path fields for each HTTP binding. This option defaults to off.
 
+### `type_resource_names`
+Set to `true` to emit template-literal types for annotated resource names and resolvable `google.api.resource_reference` fields. Multiple declared patterns form a union. This option defaults to off.
+
 ### `logtostderr`
 Turn on logging to stderr. Default to false.
 

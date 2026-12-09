@@ -189,6 +189,12 @@ func include(t *template.Template) func(name string, data interface{}) (string, 
 }
 
 func tsType(r *registry.Registry, fieldType data.Type) string {
+	if field, ok := fieldType.(*data.Field); ok && field.ResourceNameType != "" {
+		if field.IsRepeated {
+			return "Array<" + field.ResourceNameType + ">"
+		}
+		return field.ResourceNameType
+	}
 	info := fieldType.GetType()
 	typeInfo, ok := r.Types[info.Type]
 	if ok && typeInfo.IsMapEntry {
