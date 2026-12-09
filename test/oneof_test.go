@@ -1,15 +1,15 @@
 package test
 
 import (
-	"github.com/pkg/errors"
-	"github.com/stretchr/testify/assert"
+	"io/ioutil"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
 func TestValidOneOfUseCase(t *testing.T) {
-	f, err := createFileWithContent("valid.ts", `
+	output, err := checkTypeScript(t, "valid.ts", `
 import {LogEntryLevel, LogService} from "./log.pb";
 import {DataSource} from "./datasource/datasource.pb"
 import {Environment} from "./environment.pb"
@@ -51,27 +51,13 @@ import {Environment} from "./environment.pb"
   })
 })()
     `)
-	assert.Nil(t, err)
-	defer f.Close()
-	cmd := getTSCCommand()
-	err = cmd.Run()
-	assert.Nil(t, err)
-	assert.Equal(t, 0, cmd.ProcessState.ExitCode())
-
-	err = removeTestFile("valid.ts")
-	assert.Nil(t, err)
-}
-
-func getTSCCommand() *exec.Cmd {
-	cmd := exec.Command("npx", "tsc", "--project", "../testdata/", "--noEmit")
-	cmd.Dir = "../testdata/"
-	cmd.Stderr = os.Stderr
-	cmd.Stdout = os.Stdout
-	return cmd
+	if err != nil {
+		t.Fatalf("valid oneof failed type checking: %v\n%s", err, output)
+	}
 }
 
 func TestInvalidOneOfUseCase(t *testing.T) {
-	f, err := createFileWithContent("invalid.ts", `
+	output, err := checkTypeScript(t, "invalid.ts", `
 import {LogService} from "./log.pb";
 import {DataSource} from "./datasource/datasource.pb"
 
@@ -84,31 +70,23 @@ import {DataSource} from "./datasource/datasource.pb"
 
 })()
     `)
-	assert.Nil(t, err)
-	defer f.Close()
-	cmd := getTSCCommand()
-	err = cmd.Run()
-	assert.NotNil(t, err)
-	assert.NotEqual(t, 0, cmd.ProcessState.ExitCode())
-
-	err = removeTestFile("invalid.ts")
-	assert.Nil(t, err)
+	if err == nil || !strings.Contains(string(output), "invalid.ts(") || !strings.Contains(string(output), "error TS2345:") {
+		t.Fatalf("expected oneof type error: %v\n%s", err, output)
+	}
 }
 
-func createFileWithContent(fname, content string) (*os.File, error) {
-	f, err := os.Create("../testdata/" + fname)
-	if err != nil {
-		return nil, errors.Wrapf(err, "error creating file")
+func checkTypeScript(t *testing.T, name, source string) ([]byte, error) {
+	t.Helper()
+	path := "../testdata/" + name
+	if err := ioutil.WriteFile(path, []byte(source), 0644); err != nil {
+		t.Fatal(err)
 	}
-	defer f.Close()
-	_, err = f.WriteString(content)
-	if err != nil {
-		return nil, errors.Wrapf(err, "error writing content into %s", fname)
-	}
-
-	return f, nil
-}
-
-func removeTestFile(fname string) error {
-	return os.Remove("../testdata/" + fname)
+	t.Cleanup(func() {
+		if err := os.Remove(path); err != nil {
+			t.Error(err)
+		}
+	})
+	cmd := exec.Command("node", "node_modules/typescript/bin/tsc", "--project", ".", "--noEmit", "--pretty", "false")
+	cmd.Dir = "../testdata"
+	return cmd.CombinedOutput()
 }

@@ -4,10 +4,10 @@ import (
 	"regexp"
 	"strings"
 
-	descriptorpb "github.com/golang/protobuf/protoc-gen-go/descriptor"
 	log "github.com/sirupsen/logrus" // nolint: depguard
 	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/grpc-ecosystem/protoc-gen-grpc-gateway-ts/data"
 )
@@ -26,10 +26,6 @@ type httpBinding struct {
 func getHTTPAnnotation(m *descriptorpb.MethodDescriptorProto) *annotations.HttpRule {
 	option := proto.GetExtension(m.GetOptions(), annotations.E_Http)
 	return option.(*annotations.HttpRule)
-}
-
-func hasHTTPAnnotation(m *descriptorpb.MethodDescriptorProto) bool {
-	return getHTTPAnnotation(m) != nil
 }
 
 // extractBindingFromRule extracts HTTP method, path, and body from an HttpRule.
@@ -114,7 +110,8 @@ func commonRequestPathFields(files []*descriptorpb.FileDescriptorProto, requestT
 		for _, service := range file.GetService() {
 			for _, method := range service.GetMethod() {
 				input := method.GetInputType()
-				if method.GetClientStreaming() || !requestTypes[input] {
+				common, seen := required[input]
+				if method.GetClientStreaming() || !requestTypes[input] || seen && len(common) == 0 {
 					continue
 				}
 				bindings := collectHTTPBindings(getHTTPAnnotation(method))
@@ -184,11 +181,7 @@ func (r *Registry) analyseService(fileData *data.File, packageName string, fileN
 
 		methodComment := commentInfo.GetSubComment(serviceDescriptorMethodFieldNumber, i).GetText()
 
-		// Collect all HTTP bindings (primary + additional)
-		var bindings []*httpBinding
-		if hasHTTPAnnotation(method) {
-			bindings = collectHTTPBindings(getHTTPAnnotation(method))
-		}
+		bindings := collectHTTPBindings(getHTTPAnnotation(method))
 
 		// If no HTTP annotation or no valid bindings, create a default binding
 		if len(bindings) == 0 {

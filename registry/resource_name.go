@@ -61,8 +61,11 @@ func (r *Registry) resourceNameType(field *descriptorpb.FieldDescriptorProto, re
 		}
 	}
 
-	var types []string
-	seen := make(map[string]bool)
+	if len(patterns) == 0 {
+		return ""
+	}
+	types := make([]string, 0, len(patterns))
+	seen := make(map[string]bool, len(patterns))
 	for _, pattern := range patterns {
 		if pattern == "" || strings.ContainsAny(resourceComponent.ReplaceAllString(pattern, ""), "{}*") {
 			return ""
