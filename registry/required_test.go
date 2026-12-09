@@ -71,25 +71,35 @@ func TestRequiredRPCRequestFields(t *testing.T) {
 		FileToGenerate: []string{file.GetName(), service.GetName()},
 		ProtoFile:      []*descriptorpb.FileDescriptorProto{file, service},
 	}
-	r, err := NewRegistry(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := r.Analyse(input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, message := range files[file.GetName()].Messages {
-		for _, field := range message.Fields {
-			isRequest := message.Name == "Request" || message.Name == "AnotherRequest"
-			wantRequired := isRequest && (field.Name == "name" || field.Name == "present")
-			if field.Required != wantRequired {
-				t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
-			}
-			wantOneOf := field.Name == "choice" || field.Name == "optional"
-			if field.IsOneOfField != wantOneOf {
-				t.Errorf("%s.%s IsOneOfField = %t, want %t", message.Name, field.Name, field.IsOneOfField, wantOneOf)
-			}
+	for _, strict := range []bool{false, true} {
+		name := "default"
+		params := map[string]string{}
+		if strict {
+			name = "strict"
+			params[EnforceRequiredFields] = "true"
 		}
+		t.Run(name, func(t *testing.T) {
+			r, err := NewRegistry(params)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files, err := r.Analyse(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, message := range files[file.GetName()].Messages {
+				for _, field := range message.Fields {
+					isRequest := message.Name == "Request" || message.Name == "AnotherRequest"
+					wantRequired := strict && isRequest && (field.Name == "name" || field.Name == "present")
+					if field.Required != wantRequired {
+						t.Errorf("%s.%s Required = %t, want %t", message.Name, field.Name, field.Required, wantRequired)
+					}
+					wantOneOf := field.Name == "choice" || field.Name == "optional" || (!strict && field.Name == "present")
+					if field.IsOneOfField != wantOneOf {
+						t.Errorf("%s.%s IsOneOfField = %t, want %t", message.Name, field.Name, field.IsOneOfField, wantOneOf)
+					}
+				}
+			}
+		})
 	}
 }
